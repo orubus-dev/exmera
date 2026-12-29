@@ -18,13 +18,15 @@ import kotlin.math.min
 object PanoStitcher {
 
     class GrayPlane(val width: Int, val height: Int, val data: FloatArray) {
-        init { require(width > 0 && height > 0 && data.size >= width * height) { "bad plane" } }
+        init { require(width > 0 && height > 0 && data.size.toLong() >= width.toLong() * height) { "bad plane" } }
 
         fun at(x: Int, y: Int): Float = data[y * width + x]
 
         fun scaled(factor: Float): GrayPlane {
-            val nw = max(8, (width * factor).toInt())
-            val nh = max(8, (height * factor).toInt())
+            require(factor.isFinite() && factor > 0f) { "scale must be finite and positive" }
+            val nw = max(1, (width * factor).toInt())
+            val nh = max(1, (height * factor).toInt())
+            require(nw.toLong() * nh <= Int.MAX_VALUE) { "scaled plane too large" }
             val out = FloatArray(nw * nh)
             for (y in 0 until nh) {
                 val sy = min(height - 1, (y / factor).toInt())
@@ -63,7 +65,7 @@ object PanoStitcher {
     fun stitch(frames: List<GrayPlane>): StitchResult? {
         if (frames.isEmpty()) return null
         if (frames.size == 1) {
-            return StitchResult(frames[0].width, frames[0].height, listOf(Placement(0, 0, 0)), frames[0].data.copyOf())
+            return StitchResult(frames[0].width, frames[0].height, listOf(Placement(0, 0, 0)), frames[0].data.copyOf(frames[0].width * frames[0].height))
         }
 
         data class Placed(val plane: GrayPlane, val x: Int, val y: Int)
@@ -86,7 +88,7 @@ object PanoStitcher {
         val canvas = FloatArray(cw * ch)
         val weight = FloatArray(cw * ch)
 
-        placed.forEachIndexed { idx, p ->
+        placed.forEach { p ->
             val pl = p.plane
             val ox = p.x - minX; val oy = p.y - minY
             for (y in 0 until pl.height) {
@@ -101,7 +103,6 @@ object PanoStitcher {
                     weight[ci] += edge
                 }
             }
-            if (idx == 0) { /* weight covers everything frame 0 touches */ }
         }
 
         for (i in canvas.indices) {
@@ -126,7 +127,7 @@ object PanoStitcher {
         val fine = search(prev, next, 1f,
             dxMin = max(0, fullDx - 8), dxMax = min(prev.width - 1, fullDx + 8),
             dyMax = max(4, next.height / 12), dyHint = fullDy
-        ) ?: rough
+        ) ?: Offset(fullDx, fullDy, rough.score)
         return fine
     }
 

@@ -4,10 +4,30 @@ import app.orubus.exmera.camera.PanoStitcher
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PanoStitcherTest {
+    @Test
+    fun `oversized plane dimensions and invalid scales fail early`() {
+        assertFailsWith<IllegalArgumentException> {
+            PanoStitcher.GrayPlane(65536, 65536, FloatArray(1))
+        }
+        val p = scene(2, 3, 0)
+        assertFailsWith<IllegalArgumentException> { p.scaled(Float.NaN) }
+        assertFailsWith<IllegalArgumentException> { p.scaled(-1f) }
+        assertFailsWith<IllegalArgumentException> { p.scaled(Float.MAX_VALUE) }
+        assertEquals(1, p.scaled(0.25f).width)
+    }
+
+    @Test
+    fun `single frame excludes spare buffer capacity`() {
+        val p = PanoStitcher.GrayPlane(2, 2, FloatArray(12))
+        val r = assertNotNull(PanoStitcher.stitch(listOf(p)))
+        assertEquals(r.width * r.height, r.data.size)
+    }
+
 
     /** Aperiodic deterministic scene content: alignment is unambiguous. */
     private fun scene(w: Int, h: Int, xShift: Int): PanoStitcher.GrayPlane {
